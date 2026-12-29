@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect a wallet to the Atveno Testnet</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
+  button { font: inherit; padding: .5rem 1rem; }
+  output { display: block; margin-top: 1rem; white-space: pre-line; overflow-wrap: anywhere; }
+</style>
+
+<h1>Atveno Testnet</h1>
+<button id="connect">Connect wallet</button>
+<output id="result"></output>
+
+<script type="module">
+  // Current values: https://docs.atveno.ai/en/intro/network
+  const network = {
+    chainId: '0x13528fd', // 20261117
+    chainName: 'Atveno Testnet',
+    nativeCurrency: { name: 'ATV', symbol: 'ATV', decimals: 18 },
+    rpcUrls: ['https://rpc-testnet.atveno.ai'],
+    blockExplorerUrls: ['https://scan.atveno.ai'],
+  }
+  const result = document.querySelector('#result')
+
+  // Switch to Atveno, and add it first if the wallet does not know it yet.
+  async function useAtveno(wallet) {
+    const params = [{ chainId: network.chainId }]
+    try {
+      await wallet.request({ method: 'wallet_switchEthereumChain', params })
+    } catch (error) {
+      // 4902: unknown chain. Some mobile wallets put the code one level deeper.
+      if (error.code !== 4902 && error.data?.originalError?.code !== 4902) throw error
+      await wallet.request({ method: 'wallet_addEthereumChain', params: [network] })
+      await wallet.request({ method: 'wallet_switchEthereumChain', params })
+    }
+  }
+
+  function formatAtv(hex) {
+    const wei = BigInt(hex)
+    const fraction = (wei % 10n ** 18n).toString().padStart(18, '0').replace(/0+$/, '')
+    return `${wei / 10n ** 18n}${fraction && `.${fraction}`}`
+  }
+
+  document.querySelector('#connect').addEventListener('click', async () => {
+    const wallet = window.ethereum
+    if (!wallet) return (result.textContent = 'No wallet found. Install an EVM wallet extension and reload.')
+    try {
+      const [account] = await wallet.request({ method: 'eth_requestAccounts' })
+      await useAtveno(wallet)
+      const balance = await wallet.request({ method: 'eth_getBalance', params: [account, 'latest'] })
+      result.textContent = `Account: ${account}\nBalance: ${formatAtv(balance)} ATV`
+    } catch (error) {
+      result.textContent = error.code === 4001 ? 'You declined the request in the wallet.' : error.message
+    }
+  })
+</script>
+</html>
