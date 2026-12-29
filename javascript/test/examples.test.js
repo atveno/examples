@@ -84,6 +84,21 @@ test('check-london tells a London build from a later one', () => {
   assert.deepEqual(findLaterOpcodes('0x605f00'), {}) // 0x5f is the value of PUSH1 here, not an opcode
 })
 
+test('check-london looks at code only, not at the data that solc puts between and behind it', () => {
+  const hash = '5f'.repeat(32)
+  const metadata = {
+    '0.4': `a165627a7a72305820${hash}0029`,
+    '0.5': `a265627a7a72315820${hash}64736f6c63430005100032`,
+    '0.8': `a2646970667358221220${hash}64736f6c63430008260033`,
+  }
+  for (const data of Object.values(metadata)) {
+    assert.deepEqual(findLaterOpcodes(`0x6000fe6000fe${data}${data}`), {}) // a contract that creates another one
+    assert.deepEqual(findLaterOpcodes(`0x5ffe5b5ffe${data}5b5f`), { PUSH0: [0, 3, 6 + data.length / 2] })
+  }
+  const message = Buffer.from('INSUFFICIENT_INPUT_AMOUNT').toString('hex')
+  assert.deepEqual(findLaterOpcodes(`0x6000fe${message}`), {})
+})
+
 test('a later build does not deploy', async () => {
   const deploy = (evmVersion) => rpc(local, 'eth_call', [{ data: compileCounter(evmVersion).bytecode }, 'latest'])
   assert.ok((await deploy('london')).result)
